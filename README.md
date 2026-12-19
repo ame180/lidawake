@@ -62,6 +62,17 @@ lidawake stop             # also fine with no session
 
 Flags go before the duration: `start -ignore-lid 2h`, not `start 2h -ignore-lid`.
 
+### Defaults
+
+Set your own defaults for `start` and bare `lidawake` in `~/.config/lidawake/config.toml` (or `$XDG_CONFIG_HOME/lidawake/config.toml`):
+
+```toml
+max = "4h"          # quoted; same format as -max
+min-battery = 30    # 0 disables the cutoff
+```
+
+Flags and the duration argument still override it, and `start -h` shows the effective defaults. When the file supplies a value, `start` names it in its output. An invalid file makes `start` fail; `stop` and `status` never read it.
+
 Log: `/var/log/lidawake.log`.
 
 ## Uninstall
