@@ -41,11 +41,17 @@ Usage:
   sudo lidawake install [-uid N]  install binary + launchd daemon
   sudo lidawake uninstall         remove everything, re-enable sleep
   lidawake version                show version (also -v, --version)
+
+Defaults for -max and -min-battery can be set in
+$XDG_CONFIG_HOME/lidawake/config.toml (default ~/.config/lidawake/config.toml):
+  max = "4h"
+  min-battery = 30
 `
 
 const (
 	defaultMax        = 12 * time.Hour
 	defaultMinBattery = 20
+	maxAllowed        = 72 * time.Hour
 )
 
 func main() {
@@ -99,11 +105,23 @@ func runDefault() error {
 		printStatus(s)
 		return nil
 	}
-	return startSession(startOptions{maxDuration: defaultMax, minBattery: defaultMinBattery}, false)
+	cfg, err := loadUserConfig()
+	if err != nil {
+		return err
+	}
+	opts, err := parseStartArgs(nil, cfg)
+	if err != nil {
+		return err
+	}
+	return startSession(opts, false)
 }
 
 func runStart(args []string) error {
-	opts, err := parseStartArgs(args)
+	cfg, err := loadUserConfig()
+	if err != nil {
+		return err
+	}
+	opts, err := parseStartArgs(args, cfg)
 	if err != nil {
 		return err
 	}
@@ -118,17 +136,26 @@ type startOptions struct {
 	maxDuration time.Duration
 	minBattery  int
 	ignoreLid   bool
+	// defaultsFrom is the config file path when it supplied a value the
+	// command line did not override.
+	defaultsFrom string
 }
 
 // parseStartArgs reads start's flags and its optional duration, which must
 // come after the flags.
-func parseStartArgs(args []string) (startOptions, error) {
+func parseStartArgs(args []string, cfg userConfig) (startOptions, error) {
 	var opts startOptions
-	fs := newFlagSet("start [-min-battery 20] [-ignore-lid] [-max 12h | duration]")
-	fs.DurationVar(&opts.maxDuration, "max", defaultMax, "safety deadline, same as the duration argument; sleep re-enabled after this even if lid never reopens")
-	fs.IntVar(&opts.minBattery, "min-battery", defaultMinBattery, "end session when on battery below this percent; 0 disables")
+	defaults := cfg.startDefaults()
+	fs := newFlagSet("start [-min-battery N] [-ignore-lid] [-max D | duration]")
+	fs.DurationVar(&opts.maxDuration, "max", defaults.maxDuration, "safety deadline, same as the duration argument; sleep re-enabled after this even if lid never reopens")
+	fs.IntVar(&opts.minBattery, "min-battery", defaults.minBattery, "end session when on battery below this percent; 0 disables")
 	fs.BoolVar(&opts.ignoreLid, "ignore-lid", false, "keep running when the lid reopens; only the deadline, battery, or stop end the session")
 	_ = fs.Parse(args)
+	configMaxUsed := cfg.Max != nil && !flagGiven(fs, "max") && fs.NArg() == 0
+	configBatteryUsed := cfg.MinBattery != nil && !flagGiven(fs, "min-battery")
+	if configMaxUsed || configBatteryUsed {
+		opts.defaultsFrom = cfg.Path
+	}
 	if fs.NArg() == 0 {
 		return opts, nil
 	}
@@ -158,6 +185,9 @@ func startSession(opts startOptions, replacing bool) error {
 		fmt.Println("Replaced the active session.")
 	}
 	printSessionSummary("Sleep disabled.", "Close the lid; reopening it re-enables sleep.", s, formatDuration(opts.maxDuration))
+	if opts.defaultsFrom != "" {
+		fmt.Printf("Defaults from %s.\n", opts.defaultsFrom)
+	}
 	return nil
 }
 
@@ -402,7 +432,7 @@ func runDaemon(args []string) error {
 		SocketPath:   *socket,
 		AllowUID:     *allowUID,
 		PollInterval: *poll,
-		MaxAllowed:   72 * time.Hour,
+		MaxAllowed:   maxAllowed,
 	}, mgr, mac, logger)
 
 	logger.Info("lidawake daemon starting", "version", buildVersion())

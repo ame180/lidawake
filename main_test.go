@@ -36,7 +36,7 @@ func TestParseStartArgs(t *testing.T) {
 		{[]string{"-ignore-lid", "-min-battery", "40", "2h"}, startOptions{maxDuration: 2 * time.Hour, minBattery: 40, ignoreLid: true}},
 	}
 	for _, c := range ok {
-		got, err := parseStartArgs(c.args)
+		got, err := parseStartArgs(c.args, userConfig{})
 		if err != nil || got != c.want {
 			t.Errorf("parseStartArgs(%q) = %+v, %v; want %+v", c.args, got, err, c.want)
 		}
@@ -53,7 +53,7 @@ func TestParseStartArgs(t *testing.T) {
 		{[]string{"1"}, "missing unit"},
 	}
 	for _, c := range bad {
-		_, err := parseStartArgs(c.args)
+		_, err := parseStartArgs(c.args, userConfig{})
 		if err == nil || !strings.Contains(err.Error(), c.mention) {
 			t.Errorf("parseStartArgs(%q) error = %v, want one mentioning %s", c.args, err, c.mention)
 		}

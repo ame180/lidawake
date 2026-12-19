@@ -22,6 +22,9 @@ import (
 // ioreg/pmset calls it makes (each bounded separately in package power).
 const requestTimeout = 25 * time.Second
 
+// MaxMinBattery is the highest battery cutoff start accepts, in percent.
+const MaxMinBattery = 99
+
 // Config holds daemon settings.
 type Config struct {
 	SocketPath   string
@@ -161,8 +164,8 @@ func (d *Daemon) handle(ctx context.Context, conn net.Conn) {
 			err = fmt.Errorf("max duration must be between 1s and %gh", d.cfg.MaxAllowed.Hours())
 			break
 		}
-		if req.MinBattery < 0 || req.MinBattery > 99 {
-			err = errors.New("min battery must be between 0 and 99")
+		if req.MinBattery < 0 || req.MinBattery > MaxMinBattery {
+			err = fmt.Errorf("min battery must be between 0 and %d", MaxMinBattery)
 			break
 		}
 		_, err = d.mgr.Start(ctx, time.Duration(req.MaxSeconds)*time.Second, req.MinBattery, req.IgnoreLid)
